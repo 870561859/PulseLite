@@ -76,7 +76,7 @@ func (d *dashboard) chart(c *canvas, i, y int, snap stress.Snapshot) {
 		if a.VRAM >= settings.MiB {
 			detail = fmt.Sprintf("%.1f GB 显存", float64(a.VRAM)/(1<<30))
 		}
-		if len(d.cards) > 1 && !d.review && !d.busy() {
+		if d.canChangeGPU() {
 			detail = ""
 			b := regions[change]
 			c.fill(b, 8, d.hot(change, edge))

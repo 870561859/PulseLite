@@ -26,7 +26,10 @@ func (d *dashboard) hit(x, y int) int {
 		if d.busy() {
 			continue
 		}
-		if id == change && (len(d.cards) < 2 || d.review) || (id == save || id == history) && len(d.record) == 0 {
+		if id == change && !d.canChangeGPU() {
+			continue
+		}
+		if (id == save || id == history) && len(d.record) == 0 {
 			continue
 		}
 		if id >= toggle && id < length && !d.available((id-toggle)%3) && !(id == toggle+1 && d.enabled[1]) {

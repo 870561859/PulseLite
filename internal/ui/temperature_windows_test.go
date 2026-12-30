@@ -9,6 +9,25 @@ import (
 	"pulselite/internal/hardware"
 )
 
+func TestTemperatureChartHidesGPUSelector(t *testing.T) {
+	d := dashboard{cards: []gpu.Adapter{{ID: "first"}, {ID: "second"}}}
+	b := regions[change]
+	x, y := b.x+b.w/2, b.y+b.h/2
+	if d.hit(x, y) != change {
+		t.Fatal("expected GPU selector on the load chart")
+	}
+	d.click(switchChart, 0)
+	d.click(d.hit(x, y), x)
+	if d.card().ID != "first" {
+		t.Fatal("hidden GPU selector changed the adapter")
+	}
+	d.click(switchChart, 0)
+	d.click(d.hit(x, y), x)
+	if d.card().ID != "second" {
+		t.Fatal("GPU selector did not return with load chart")
+	}
+}
+
 func TestTemperatureReview(t *testing.T) {
 	start := time.Now()
 	r := &testRun{done: make(chan error, 1)}

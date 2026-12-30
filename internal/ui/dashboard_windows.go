@@ -142,6 +142,11 @@ func (d *dashboard) maximum() {
 }
 
 func (d *dashboard) busy() bool { return d.run != nil || d.pending != nil }
+
+func (d *dashboard) canChangeGPU() bool {
+	return len(d.cards) > 1 && !d.showTemps && !d.review && !d.busy()
+}
+
 func (d *dashboard) card() gpu.Adapter {
 	if len(d.cards) == 0 {
 		return gpu.Adapter{Name: "未检测到可用硬件显卡"}
