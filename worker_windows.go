@@ -18,7 +18,7 @@ type workerRequest struct {
 }
 type progress struct {
 	Touched, Written, Verified, Checked uint64
-	Bound                               int32
+	Bound, Working                      int32
 	Failure                             string
 }
 
@@ -33,6 +33,7 @@ func workerMain() int {
 	}
 	go func() { io.Copy(io.Discard, os.Stdin); os.Exit(0) }()
 	var job workload
+	var threads int
 	switch request.Task {
 	case "CPU":
 		if request.Amount < 10 || request.Amount > 100 {
@@ -40,6 +41,7 @@ func workerMain() int {
 		}
 		groups := cpuGroups()
 		c := config{workers: cpuWorkers(groups), fill: fillers(groups)}
+		threads = len(c.workers)
 		job = c.localCPU
 	case "RAM":
 		if request.Amount < 64 || request.Amount > maxMiB || request.Amount%64 != 0 {
@@ -49,7 +51,7 @@ func workerMain() int {
 	default:
 		return 2
 	}
-	s := new(session)
+	s := newSession(threads)
 	result := make(chan error, 1)
 	go func() { result <- job(context.Background(), s, request.Amount) }()
 	out := json.NewEncoder(os.Stdout)
@@ -65,7 +67,7 @@ func workerMain() int {
 			}
 		case <-tick.C:
 		}
-		p := progress{Touched: s.touched.Load(), Written: s.written.Load(), Verified: s.verified.Load(), Checked: s.checked.Load(), Bound: s.pinned.Load(), Failure: failure}
+		p := progress{Touched: s.touched.Load(), Written: s.written.Load(), Verified: s.verified.Load(), Checked: s.checked.Load(), Bound: s.pinned.Load(), Working: s.workingThreads(), Failure: failure}
 		if out.Encode(p) != nil || failure != "" {
 			return 1
 		}
@@ -117,6 +119,8 @@ func processJob(task string) workload {
 				s.written.Store(p.Written)
 			} else {
 				s.pinned.Store(p.Bound)
+				s.recentCPU.Store(p.Working)
+				s.lastReport.Store(int64(time.Since(s.started)))
 			}
 		}
 	}

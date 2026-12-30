@@ -10,6 +10,7 @@ import (
 
 type reading struct {
 	phase                     string
+	working                   int32
 	at                        time.Time
 	loads                     [3]float64
 	dispatch                  float64
@@ -417,6 +418,9 @@ func (d *dashboard) sample(s sample) {
 		r.phase = "内存填充"
 		if active {
 			r.phase = "压测"
+			if d.enabled[0] {
+				r.working = d.run.reportedThreads()
+			}
 		} else if d.netRun && d.run.written.Load() >= uint64(d.target)*mib {
 			r.phase = "等待对端"
 		}
@@ -631,6 +635,11 @@ func (d *dashboard) chart(c *canvas, i, y int) {
 	}
 	big := metric(value, "%")
 	small := "峰值   " + metric(peak, suffix)
+	if i == 0 && d.run != nil && d.enabled[0] && d.run.active.Load() != nil {
+		small = fmt.Sprintf("活跃线程 %d/%d", d.run.reportedThreads(), len(d.workers))
+	} else if i == 0 && d.review && d.bound > 0 && idx >= 0 && rows[idx].phase == "压测" {
+		small = fmt.Sprintf("活跃线程 %d/%d", rows[idx].working, len(d.workers))
+	}
 	size := 31
 	if rate {
 		big = metric(value, "")

@@ -98,7 +98,7 @@ func TestReview(t *testing.T) {
 	if d.rows()[60].loads[2] != 91 {
 		t.Fatal("adapter mismatch")
 	}
-	if !strings.Contains(string(csvContent(d.record)), ",50.00,50.00,,9.00,0,0,0,,,压测\r\n") {
+	if !strings.Contains(string(csvContent(d.record)), ",50.00,50.00,,9.00,0,0,0,,,压测,0\r\n") {
 		t.Fatal("missing data must be blank in CSV")
 	}
 }
@@ -163,6 +163,33 @@ func TestCPUGroupLayout(t *testing.T) {
 	}
 	if decodeGroups(data[:80]) != nil {
 		t.Fatal("truncated group record accepted")
+	}
+}
+
+func TestLimitedCPU(t *testing.T) {
+	if os.Getenv("PULSE_LIMITED_CPU_TEST") != "1" {
+		t.Skip("opt in to two short worker checks")
+	}
+	workers := cpuWorkers(cpuGroups())
+	workers = workers[:min(2, len(workers))]
+	if len(workers) == 0 {
+		t.Fatal("no CPU workers")
+	}
+	for _, duty := range []int{90, 100} {
+		s := launch(config{cpu: duty, duration: 3 * time.Second, workers: workers}, nil, nil)
+		select {
+		case err := <-s.done:
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-time.After(6 * time.Second):
+			s.stop()
+			t.Fatal("worker shutdown timeout")
+		}
+		t.Logf("target %d%%, bound %d, active in last second %d", duty, s.pinned.Load(), s.workingThreads())
+		if int(s.workingThreads()) != len(workers) || int(s.pinned.Load()) != len(workers) {
+			t.Fatal("workers did not stay active")
+		}
 	}
 }
 
@@ -247,7 +274,7 @@ func TestWorkerProcesses(t *testing.T) {
 				if s.pinned.Load() != 0 {
 					t.Fatal("CPU started after cancellation")
 				}
-			} else if s.pinned.Load() == 0 || s.verified.Load() != 128*mib || s.active.Load() == nil || time.Since(*s.active.Load()) < 2*time.Second {
+			} else if s.pinned.Load() == 0 || s.reportedThreads() == 0 || s.verified.Load() != 128*mib || s.active.Load() == nil || time.Since(*s.active.Load()) < 2*time.Second {
 				t.Fatal("incomplete combined run")
 			}
 		case <-time.After(12 * time.Second):

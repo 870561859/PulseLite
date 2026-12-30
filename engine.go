@@ -40,6 +40,9 @@ type session struct {
 	heartbeat                                                     atomic.Int64
 	started                                                       time.Time
 	pinned                                                        atomic.Int32
+	lastWork                                                      []atomic.Int64
+	recentCPU                                                     atomic.Int32
+	lastReport                                                    atomic.Int64
 	stop                                                          context.CancelFunc
 	done                                                          chan error
 	verified, checked, dispatch, written, touched, sent, received atomic.Uint64
@@ -47,9 +50,33 @@ type session struct {
 
 type workload func(context.Context, *session, int) error
 
+func newSession(threads int) *session {
+	return &session{started: time.Now(), lastWork: make([]atomic.Int64, threads)}
+}
+
+func (s *session) workingThreads() int32 {
+	cutoff := int64(time.Since(s.started) - time.Second)
+	var count int32
+	for i := range s.lastWork {
+		if last := s.lastWork[i].Load(); last > 0 && last >= cutoff {
+			count++
+		}
+	}
+	return count
+}
+
+func (s *session) reportedThreads() int32 {
+	if last := s.lastReport.Load(); last == 0 || time.Since(s.started)-time.Duration(last) > time.Second {
+		return 0
+	}
+	return s.recentCPU.Load()
+}
+
 func launch(c config, ram, gpu workload) *session {
 	ctx, cancel := context.WithCancelCause(context.Background())
-	s := &session{started: time.Now(), stop: func() { cancel(context.Canceled) }, done: make(chan error, 1)}
+	s := newSession(len(c.workers))
+	s.stop = func() { cancel(context.Canceled) }
+	s.done = make(chan error, 1)
 	go func() {
 		var wg sync.WaitGroup
 		start := func(child context.Context, job workload, amount int) {
@@ -207,24 +234,50 @@ func rest(ctx context.Context, d time.Duration) {
 	}
 }
 
-// Keep the result observable. Check cancellation every small batch even at 100%.
+// Stagger idle windows across logical processors. Use the absolute phase
+// of a shared clock so a late wake-up cannot shift future windows.
+const cpuPeriod = 500 * time.Millisecond
+
+func idleWindow(elapsed time.Duration, slot, count, duty int) time.Duration {
+	if duty >= 100 {
+		return 0
+	}
+	offset := cpuPeriod * time.Duration(slot) / time.Duration(count)
+	phase := (elapsed + offset) % cpuPeriod
+	if phase < cpuPeriod*time.Duration(duty)/100 {
+		return 0
+	}
+	return cpuPeriod - phase
+}
+
 var sink atomic.Uint64
 
-func burn(ctx context.Context, _ *session, duty int) error {
-	const period = 50 * time.Millisecond
-	busy := period * time.Duration(duty) / 100
+func burn(ctx context.Context, s *session, duty int) error {
+	return burnSlot(ctx, s, duty, -1, time.Sleep)
+}
+
+func burnSlot(ctx context.Context, s *session, duty, slot int, sleep func(time.Duration)) error {
+	count := max(1, len(s.lastWork))
+	var last time.Duration
 	x, y, z := 1.1, 1.2, 1.3
 	for ctx.Err() == nil {
-		start := time.Now()
-		for time.Since(start) < busy && ctx.Err() == nil {
-			for i := 0; i < 16384; i++ {
-				x = math.Sqrt(x*1.01 + y)
-				y = math.Sqrt(y*1.02 + z)
-				z = math.Sqrt(z*1.03 + x)
-			}
+		elapsed := time.Since(s.started)
+		if idle := idleWindow(elapsed, max(slot, 0), count, duty); idle > 0 {
+			sleep(min(idle, 50*time.Millisecond))
+			continue
 		}
-		sink.Store(math.Float64bits(x + y + z))
-		rest(ctx, period-time.Since(start))
+		for i := 0; i < 16384; i++ {
+			x = math.Sqrt(x*1.01 + y)
+			y = math.Sqrt(y*1.02 + z)
+			z = math.Sqrt(z*1.03 + x)
+		}
+		if last == 0 || elapsed-last >= 25*time.Millisecond {
+			sink.Store(math.Float64bits(x + y + z))
+			if slot >= 0 {
+				s.lastWork[slot].Store(int64(elapsed))
+			}
+			last = elapsed
+		}
 	}
 	return nil
 }

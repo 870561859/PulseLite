@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"math/bits"
 	"runtime"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -75,7 +76,13 @@ func (g cpuGroup) bind() bool {
 	ok, _, _ := affinity.Call(uintptr(windows.CurrentThread()), uintptr(unsafe.Pointer(&g)), 0)
 	return ok != 0
 }
-func (g cpuGroup) worker(ctx context.Context, s *session, duty int) error {
+func sleepCPU(d time.Duration) {
+	// A pinned worker sleeps on its own OS thread. No per-cycle Go timer
+	// allocation or common wake-up queue for hundreds of workers.
+	windows.SleepEx(uint32((d+time.Millisecond-1)/time.Millisecond), false)
+}
+
+func (g cpuGroup) worker(ctx context.Context, s *session, duty, slot int) error {
 	// Return with the thread locked. Go retires this OS thread on goroutine
 	// exit so its single-CPU affinity can never leak to the UI or the sampler.
 	runtime.LockOSThread()
@@ -85,7 +92,7 @@ func (g cpuGroup) worker(ctx context.Context, s *session, duty int) error {
 	// Let the display, GPU submission and network I/O run ahead of the
 	// arithmetic workers when all logical processors are occupied.
 	priority.Call(uintptr(windows.CurrentThread()), ^uintptr(0))
-	return burn(ctx, s, duty)
+	return burnSlot(ctx, s, duty, slot, sleepCPU)
 }
 
 // Only at full duty, one extra low-priority worker per group can run
@@ -109,7 +116,10 @@ func cpuWorkers(groups []cpuGroup) []workload {
 	for _, g := range groups {
 		for mask := g.mask; mask != 0; mask &= mask - 1 {
 			one := cpuGroup{group: g.group, mask: mask & -mask}
-			workers = append(workers, one.worker)
+			slot := len(workers)
+			workers = append(workers, func(ctx context.Context, s *session, duty int) error {
+				return one.worker(ctx, s, duty, slot)
+			})
 		}
 	}
 	return workers

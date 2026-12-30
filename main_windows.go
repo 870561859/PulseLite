@@ -45,7 +45,7 @@ type openFile struct {
 
 func csvContent(rows []reading) []byte {
 	var buf bytes.Buffer
-	buf.WriteString("\ufeff时间,CPU利用率(%),物理内存占用(%),GPU利用率(%),GPU计算批次/秒,累计内存校验(MiB),首轮已写(MiB),已触页(MiB),发送(Mbps),接收(Mbps),阶段\r\n")
+	buf.WriteString("\ufeff时间,CPU利用率(%),物理内存占用(%),GPU利用率(%),GPU计算批次/秒,累计内存校验(MiB),首轮已写(MiB),已触页(MiB),发送(Mbps),接收(Mbps),阶段,CPU活跃线程数\r\n")
 	for _, r := range rows {
 		buf.WriteString(r.at.Format("2006-01-02 15:04:05.000"))
 		for _, v := range []float64{r.loads[0], r.loads[1], r.loads[2], r.dispatch} {
@@ -61,7 +61,7 @@ func csvContent(rows []reading) []byte {
 				fmt.Fprintf(&buf, "%.3f", v)
 			}
 		}
-		buf.WriteString("," + r.phase + "\r\n")
+		fmt.Fprintf(&buf, ",%s,%d\r\n", r.phase, r.working)
 	}
 	return buf.Bytes()
 }
@@ -225,7 +225,7 @@ func main() {
 	proc(user, "AdjustWindowRect").Call(uintptr(unsafe.Pointer(&bounds)), style, 0)
 	width, height := bounds.r-bounds.l, bounds.b-bounds.t
 	var err error
-	window, _, err = proc(user, "CreateWindowExW").Call(0, uintptr(unsafe.Pointer(class.name)), uintptr(unsafe.Pointer(wide("PulseLite 1.3  ·  硬件冒烟测试"))), style, uintptr(area.l+(area.r-area.l-width)/2), uintptr(area.t+(area.b-area.t-height)/2), uintptr(width), uintptr(height), 0, 0, instance, 0)
+	window, _, err = proc(user, "CreateWindowExW").Call(0, uintptr(unsafe.Pointer(class.name)), uintptr(unsafe.Pointer(wide("PulseLite 1.3.1  ·  硬件冒烟测试"))), style, uintptr(area.l+(area.r-area.l-width)/2), uintptr(area.t+(area.b-area.t-height)/2), uintptr(width), uintptr(height), 0, 0, instance, 0)
 	if window == 0 {
 		message("创建窗口失败", err.Error(), true)
 		return
