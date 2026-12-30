@@ -20,7 +20,7 @@ func (d *dashboard) hit(x, y int) int {
 			}
 			return id
 		}
-		if id == action || id == help && !d.busy() {
+		if id == action || id == switchChart || id == help && !d.busy() {
 			return id
 		}
 		if d.busy() {
@@ -54,6 +54,8 @@ func (d *dashboard) click(id, x int) {
 		return
 	}
 	switch {
+	case id == switchChart:
+		d.showTemps = !d.showTemps
 	case id == action:
 		if d.busy() {
 			d.cancel()
@@ -61,7 +63,7 @@ func (d *dashboard) click(id, x int) {
 			d.begin()
 		}
 	case id == help:
-		message("使用说明", "先填满所选内存，再启动其余负载并开始倒计时。填充后内存继续校验。CPU、GPU 设为 100%，内存自动取安全上限，点击容量可精确输入。点击自定义输入时长。\n\n网卡需两台电脑。先在一台选择等待端并开始，另一台选择连接端，输入对方 IP 和配对码后开始。双向传输，按双方较短时长和较低限速执行。仅在获准的隔离局域网使用。\n\n按 Esc 停止。程序不监控温度，请留意散热。图表显示系统负载，GPU 计数器不可用时显示计算批次/秒。", false)
+		message("使用说明", "先填满所选内存，再启动其余负载并开始倒计时。填充后内存继续校验。CPU、GPU 设为 100%，内存自动取安全上限，点击容量可精确输入。点击自定义输入时长。\n\n网卡需两台电脑。先在一台选择等待端并开始，另一台选择连接端，输入对方 IP 和配对码后开始。双向传输，按双方较短时长和较低限速执行。仅在获准的隔离局域网使用。\n\n按 Esc 停止。程序没有过热自动停止功能。温度曲线可在压测中切换。CPU 取已运行的 LibreHardwareMonitor 或 Open Hardware Monitor 提供的最高 CPU 温度，GPU 使用所选显卡的驱动读数。系统热区由固件提供，不能当作 CPU 核温。破折号表示暂无读数。\n\n图表显示系统负载，GPU 计数器不可用时显示计算批次/秒。", false)
 	case d.busy():
 		return
 	case id == fullLoad:
@@ -75,6 +77,7 @@ func (d *dashboard) click(id, x int) {
 		d.review = !d.review
 	case id == change:
 		d.selected = (d.selected + 1) % len(d.cards)
+		d.monitor.SelectGPU(d.card().ID)
 		d.live = nil
 	case id == save:
 		exportCSV(d.record)

@@ -7,7 +7,7 @@ import (
 	"pulselite/internal/ui"
 )
 
-const version = "1.3.2"
+const version = "1.4.0"
 
 func main() {
 	if stress.WorkerMode() {

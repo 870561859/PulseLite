@@ -9,6 +9,7 @@ import (
 )
 
 type reading struct {
+	temps                     temperatures
 	phase                     string
 	working                   int32
 	at                        time.Time
@@ -32,6 +33,10 @@ func (d *dashboard) sample(s hardware.Sample) {
 		d.values[1] = max(64, d.mem.LimitMiB())
 	}
 	r := reading{at: s.At, loads: [3]float64{s.CPU, -1, -1}, dispatch: -1, tx: -1, rx: -1}
+	r.temps = temperatures{s.Temperatures.CPU, s.Temperatures.Zone, 0}
+	if id := d.card().ID; id != "" && id == s.Temperatures.AdapterID {
+		r.temps[2] = s.Temperatures.GPU
+	}
 	d.sampleNetwork(&r, snap, s.NIC)
 	if s.Mem.Total > 0 {
 		r.loads[1] = 100 * (1 - float64(s.Mem.Available)/float64(s.Mem.Total))
@@ -50,6 +55,7 @@ func (d *dashboard) sample(s hardware.Sample) {
 		} else if d.netRun && snap.Written >= uint64(d.target)*settings.MiB {
 			r.phase = "等待对端"
 		}
+		d.tempPeaks.include(r.temps)
 		for i, v := range r.loads {
 			d.peaks[i] = max(d.peaks[i], v)
 		}

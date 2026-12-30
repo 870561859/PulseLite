@@ -90,6 +90,7 @@ func (d *dashboard) startRun(pair *network.Link) {
 	d.record = nil
 	d.activeStart = time.Time{}
 	d.peaks = [3]float64{-1, -1, -1}
+	d.tempPeaks = temperatures{}
 	d.stopping = false
 	d.status = ""
 	d.lastCount = 0

@@ -136,6 +136,11 @@ func (d *dashboard) chart(c *canvas, i, y int, snap stress.Snapshot) {
 	}
 	c.txt(45, y+39, 160, 40, big, size, 700, color, 0)
 	c.txt(47, y+78, 158, 24, small, 13, 400, secondary, 0)
+	d.plot(c, y, color, series, ceiling, idx)
+}
+
+// Negative points break the line when a sensor has no reading.
+func (d *dashboard) plot(c *canvas, y int, color uintptr, series []float64, ceiling float64, idx int) {
 	top, bottom := y+46, y+98
 	for j := 0; j <= 4; j++ {
 		sy := top + 13*j

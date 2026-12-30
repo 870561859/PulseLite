@@ -7,6 +7,8 @@ func (d *dashboard) paint(c *canvas) {
 	c.txt(76, 17, 140, 42, "PulseLite", 25, 700, primary, 0)
 	c.fill(box{212, 28, 1, 22}, 0, track)
 	c.txt(230, 19, 240, 40, "硬件冒烟测试", 16, 500, secondary, 0)
+	peaks := d.temperaturePeaks()
+	d.temperatureBar(c, peaks)
 	c.dot(808, 39, 7, 0x12332e)
 	c.dot(808, 39, 3, mint)
 	mode, title := "实时监测", "实时负载"
@@ -14,6 +16,16 @@ func (d *dashboard) paint(c *canvas) {
 		mode, title = "结果回看", "本次负载"
 	}
 	c.txt(823, 20, 90, 38, mode, 14, 500, mint, 0)
+	switchLabel := "温度曲线"
+	if d.showTemps {
+		title = "实时温度"
+		if d.review {
+			title = "本次温度"
+		}
+		switchLabel = "负载曲线"
+	}
+	c.fill(regions[switchChart], 8, d.hot(switchChart, panel))
+	c.txt(134, 87, 100, 32, switchLabel, 14, 500, mint, 1)
 	if d.busy() {
 		c.txt(910, 20, 125, 38, "Esc 停止", 14, 500, secondary, 1)
 	} else {
@@ -33,7 +45,7 @@ func (d *dashboard) paint(c *canvas) {
 			hint = d.start.Format("15:04:05") + "  —  " + d.end.Format("15:04:05")
 		}
 		c.fill(regions[history], 8, d.hot(history, panel))
-		c.txt(134, 87, 105, 32, button, 14, 500, mint, 1)
+		c.txt(244, 87, 100, 32, button, 14, 500, mint, 1)
 	}
 	if d.inspecting() {
 		idx := d.cursorIndex()
@@ -41,10 +53,14 @@ func (d *dashboard) paint(c *canvas) {
 			hint = d.rows()[idx].at.Format("15:04:05") + "   ·   历史采样"
 		}
 	}
-	c.txt(302, 86, 372, 34, hint, 13, 400, dim, 2)
+	c.txt(351, 86, 323, 34, hint, 13, 400, dim, 2)
 	snap := d.snapshot()
 	for i := 0; i < 3; i++ {
-		d.chart(c, i, 128+121*i, snap)
+		if d.showTemps {
+			d.temperatureChart(c, i, 128+121*i, peaks[i])
+		} else {
+			d.chart(c, i, 128+121*i, snap)
+		}
 	}
 	d.networkChart(c)
 	if d.input.kind != 0 {

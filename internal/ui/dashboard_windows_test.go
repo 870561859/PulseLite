@@ -59,7 +59,7 @@ func TestReview(t *testing.T) {
 	if d.rows()[60].loads[2] != 91 {
 		t.Fatal("adapter mismatch")
 	}
-	if !strings.Contains(string(csvContent(d.record)), ",50.00,50.00,,9.00,0,0,0,,,压测,0\r\n") {
+	if !strings.Contains(string(csvContent(d.record)), ",50.00,50.00,,9.00,0,0,0,,,压测,0,,,\r\n") {
 		t.Fatal("missing data must be blank in CSV")
 	}
 }

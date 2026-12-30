@@ -59,6 +59,8 @@ type dashboard struct {
 	lastCount                    uint64
 	status                       string
 	peaks                        [3]float64
+	tempPeaks                    temperatures
+	showTemps                    bool
 	covered, firstWrite, checked uint64
 	bound                        int
 }
@@ -90,13 +92,14 @@ const (
 	networkToggle = 20
 	netEdit       = 21
 	fullLoad      = 22
+	switchChart   = 23
 )
 
 var regions = map[int]box{
 	toggle: {718, 161, 290, 32}, toggle + 1: {718, 233, 145, 32}, toggle + 2: {718, 305, 290, 32},
 	slider: {718, 193, 290, 35}, slider + 1: {718, 265, 290, 35}, slider + 2: {718, 337, 290, 35},
 	action: {718, 576, 290, 54}, all: {943, 104, 67, 36}, fullLoad: {840, 104, 96, 36}, help: {918, 20, 114, 36},
-	history: {134, 87, 105, 32}, save: {535, 632, 120, 36}, change: {570, 377, 87, 32}, graph: {213, 166, 404, 437},
+	switchChart: {134, 87, 100, 32}, history: {244, 87, 100, 32}, save: {535, 632, 120, 36}, change: {570, 377, 87, 32}, graph: {213, 166, 404, 437},
 	networkToggle: {718, 378, 135, 40}, netEdit: {854, 378, 154, 40},
 	custom: {850, 452, 158, 39}, ramEdit: {865, 232, 143, 34},
 }
@@ -111,6 +114,7 @@ func newDashboard() *dashboard {
 			d.selected = i
 		}
 	}
+	d.monitor.SelectGPU(d.card().ID)
 	groups := hardware.Groups()
 	d.groups, d.threads = len(groups), hardware.LogicalCount(groups)
 	d.devices = network.Interfaces()
