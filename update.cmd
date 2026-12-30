@@ -2,9 +2,11 @@
 setlocal EnableExtensions DisableDelayedExpansion
 cd /d "%~dp0" || exit /b 1
 set "next=PulseLite-build-%RANDOM%-%RANDOM%.exe"
+set "onMain="
+for /f "delims=" %%B in ('git symbolic-ref --quiet --short HEAD') do if "%%B"=="main" set "onMain=1"
 rem Parse the complete command group before pull can replace this script.
 (
-    git symbolic-ref --quiet --short HEAD | findstr /x /c:"main" >nul || (
+    if not defined onMain (
         echo Please switch to the main branch first.
         goto failed
     )
