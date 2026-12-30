@@ -1,9 +1,10 @@
-package main
+package ui
 
 import (
-	"golang.org/x/sys/windows"
 	"math"
 	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
 var (
@@ -40,6 +41,7 @@ type label struct {
 	size, weight, align int
 	color               uintptr
 }
+
 type canvas struct {
 	g      uintptr
 	labels []label
@@ -51,6 +53,7 @@ func startDraw(dc uintptr) *canvas {
 	proc(plus, "GdipSetSmoothingMode").Call(c.g, 4)
 	return c
 }
+
 func (c *canvas) finish(dc uintptr) {
 	proc(plus, "GdipDeleteGraphics").Call(c.g)
 	proc(gdi, "SetBkMode").Call(dc, 1)
@@ -73,6 +76,7 @@ func (c *canvas) finish(dc uintptr) {
 		proc(gdi, "SelectObject").Call(dc, old)
 	}
 }
+
 func (c *canvas) txt(x, y, w, h int, s string, size, weight int, color uintptr, align int) {
 	c.labels = append(c.labels, label{box{x, y, w, h}, s, size, weight, align, color})
 }
@@ -135,6 +139,7 @@ func (c *canvas) line(color uintptr, width float32, p ...point) {
 	proc(plus, "GdipDrawLinesI").Call(c.g, pen, uintptr(unsafe.Pointer(&p[0])), uintptr(len(p)))
 	proc(plus, "GdipDeletePen").Call(pen)
 }
+
 func (c *canvas) area(color uintptr, points []point, top, bottom int) {
 	if len(points) < 2 {
 		return
@@ -146,13 +151,16 @@ func (c *canvas) area(color uintptr, points []point, top, bottom int) {
 	proc(plus, "GdipFillPolygonI").Call(c.g, brush, uintptr(unsafe.Pointer(&points[0])), uintptr(len(points)), 0)
 	proc(plus, "GdipDeleteBrush").Call(brush)
 }
+
 func (c *canvas) card(b box) {
 	c.fill(b, 16, edge)
 	c.fill(box{b.x + 1, b.y + 1, b.w - 2, b.h - 2}, 15, panel)
 }
+
 func (c *canvas) check(x, y int, color uintptr) {
 	c.line(color, 2, pt(x-5, y), pt(x-1, y+4), pt(x+6, y-4))
 }
+
 func (c *canvas) icon(i, x, y int) {
 	color := accents[i]
 	c.fill(box{x, y, 30, 30}, 8, []uintptr{0x193833, 0x192f49, 0x302844, 0x423121}[i])
@@ -206,3 +214,5 @@ func appendPoint(line []point, p point) []point {
 	}
 	return append(line, p)
 }
+
+func wide(s string) *uint16 { p, _ := windows.UTF16PtrFromString(s); return p }

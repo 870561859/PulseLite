@@ -1,4 +1,6 @@
-# PulseLite 1.3.1 · 硬件冒烟测试
+# PulseLite 1.3.2 · 硬件冒烟测试
+
+[下载 Windows x64 单文件版](https://github.com/870561859/PulseLite/releases/latest/download/PulseLite.exe) · [查看所有版本](https://github.com/870561859/PulseLite/releases) · [开发指南](docs/development.md)
 
 Windows 10 / 11 x64 单文件程序。双击 `PulseLite.exe` 即可，无需安装 Go、管理员权限或后台服务。启动后只监测，点击「开始压测」才会运行。请先保存工作，留意散热。程序没有温度传感器读数或过热自动停止功能。
 
@@ -27,7 +29,7 @@ Windows 10 / 11 x64 单文件程序。双击 `PulseLite.exe` 即可，无需安�
 
 真实网卡吞吐测试需要两台设备。在获准的同一私有 IPv4 子网内使用，满速流量可能影响其他业务。建议用专用测试网络。
 
-1. 两端均使用 1.3 或 1.3.1 版，与 1.2 及更早版本的配对协议不兼容。如需只测网络，可先清空本地项目。点「局域网配对」，多网卡时点本机地址栏切换。
+1. 两端均使用 1.3 系列版本，与 1.2 及更早版本的配对协议不兼容。如需只测网络，可先清空本地项目。点「局域网配对」，多网卡时点本机地址栏切换。
 2. A 选「等待端」，启用后点「开始压测」。下方显示本机 IP 和临时 8 位配对码，等待 2 分钟。等待期间不加载其他硬件。
 3. B 选「连接端」，输入 A 的 IP 和配对码，启用后点「开始压测」。等待端需允许来自对端的 TCP 47531。程序不更改防火墙规则。
 4. 配对后两端各自准备内存，先完成的一方最多等待对端 30 分钟。双方都就绪后启动计时压测，取双方较短时长及较低速率。任一端提前停止会关闭连接，另一端会提示中断。再次运行需要新配对码。
@@ -37,7 +39,7 @@ Windows 10 / 11 x64 单文件程序。双击 `PulseLite.exe` 即可，无需安�
 ## 如何读数
 
 - CPU 卡片显示系统忙碌时间占比，设置区显示目标。按 Windows 处理器组的有效掩码为每个逻辑处理器安排一个锁定的系统线程，跨组汇总 GetSystemTimes。100% 目标下，每组再启动一个低优先级计算线程填补调度空隙，不计入绑定数。卡片右上角「已绑定」表示 Windows 接受的绑定数与目标数。失败的线程仍参与运算，未绑定会在结果中提示。数值不会强行改写为 100%。若任务管理器仍较低，请比较仅选 CPU 的连续 30 秒实测、已绑定数、全部逻辑处理器图和实际频率。
-- 1.3.1 在 CPU 目标低于 100% 时将各线程的休息时间错开。90% 表示每个 CPU 计算线程在一个周期内计划计算 90% 的时间，内存校验等工作还会使用 CPU。100% 档持续计算。
+- 从 1.3.1 起，在 CPU 目标低于 100% 时将各线程的休息时间错开。90% 表示每个 CPU 计算线程在一个周期内计划计算 90% 的时间，内存校验等工作还会使用 CPU。100% 档持续计算。
 - 「活跃线程」显示最近一秒内执行过计算的 CPU 工作线程数，包含在这段时间内曾短暂休息的线程。超过一秒没有收到子进程报告时显示 0。CSV 的「CPU活跃线程数」可与系统 CPU 利用率一起查看。若占用率再次长时间下降，保存 CSV，并记下任务管理器里的 CPU 速度及各进程占用，便于定位。
 - 物理内存曲线为整机占用。程序使用可用物理内存和剩余提交额度的较小值，扣除系统预留量并按 64 MiB 向下取整，单次最多 1 TiB。预留量为总内存的 1/64，至少 1 GiB、至多 4 GiB。安装 1 TiB 内存的机器不能将全部 1 TiB 分给本进程。运行期间余量过低会保护性停止。
 - 内存每块 16 MiB，每 4 个逻辑处理器安排 1 路并发，最少 1 路、最多 32 路，跨处理器组分配。先为每个 4 KiB 页写入标记，再检查标记并全量写入，后续每轮验证旧数据再写新数据。已触页表示访问过的页容量，系统可能换出或压缩内存，实际物理占用看内存曲线。首轮已写记录完成全块写入的容量，累计校验量包含多轮。倒计时从首轮写满且已配对的对端也就绪后开始。
@@ -58,45 +60,4 @@ cd PulseLite
 
 ## 源码与构建
 
-源码、测试与图标资源都在模块根目录。`engine.go` 管理分阶段启动、计时和停止逻辑，`worker_windows.go` 管理 CPU 和内存子进程，`cpu_windows.go` 管理处理器组与线程绑定，`network.go` 负责配对和传输，`options.go` 解析输入，`controls_windows.go` 提供设置及网卡曲线，`monitor_windows.go` 采样及管理内存，`gpu_windows.go` 调用 DXGI 和 D3D11，`main_windows.go`、`draw_windows.go` 和 `dashboard_windows.go` 负责窗口、绘制及交互。
-
-在安装 Go 1.23 或以上版本的 Windows x64 PowerShell 中进入源码目录运行下列命令。1.3.1 使用 Go 1.27.4 构建。
-
-```powershell
-go mod download
-go test ./...
-go run .
-go build -trimpath -ldflags="-s -w -H windowsgui" -o PulseLite.exe .
-```
-
-在 Linux 上可测试通用逻辑并交叉编译。
-
-```sh
-go mod download
-go test ./...
-CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w -H windowsgui" -o PulseLite.exe .
-```
-
-`engine_test.go` 覆盖先写满再计时、资源限制、校验、清理、窗口超时和取消。`hardware_windows_test.go` 覆盖 Windows 内存分配、采样、计数器聚合、回看和 CSV。`network_test.go` 通过本机回环验证配对、限速、停止，并覆盖大容量和时长解析。默认跳过 CPU 满载、内存全量读写、负载子进程和 GPU 负载测试。在 Windows 上可选下列短测。
-
-```powershell
-$env:PULSE_RAM_TEST = "1"
-go test -count=1 -run TestVirtualMemorySweep -v .
-Remove-Item Env:PULSE_RAM_TEST
-$env:PULSE_CHILD_TEST = "1"
-go test -count=1 -run TestWorkerProcesses -v .
-Remove-Item Env:PULSE_CHILD_TEST
-$env:PULSE_LIMITED_CPU_TEST = "1"
-go test -count=1 -run TestLimitedCPU -v .
-Remove-Item Env:PULSE_LIMITED_CPU_TEST
-$env:PULSE_CPU_TEST = "1"
-go test -count=1 -run TestPinnedCPU -v .
-Remove-Item Env:PULSE_CPU_TEST
-$env:PULSE_GPU_TEST = "1"
-go test -count=1 -run TestWindows -v .
-Remove-Item Env:PULSE_GPU_TEST
-```
-
-图标资源 `icon_windows_amd64.syso` 已包含在源码中。若需重建，运行 `go run icon.go` 和 `go run github.com/akavel/rsrc@v0.10.2 -arch amd64 -ico pulse.ico -o icon_windows_amd64.syso`。
-
-Windows 目标的 go vet 会在 allocate 函数中提示一次 unsafe.Pointer 转换。这里将 VirtualAlloc 的系统地址作为固定长度切片访问，退出工作线程前通过 VirtualFree 释放。修改时务必保持分配、访问长度和释放时机一致。
+项目用 Go 编写。启动入口为 `main_windows.go`，其余代码按职责放在 `internal/` 下。目录说明、依赖、编译命令和硬件测试方法见[开发指南](docs/development.md)。

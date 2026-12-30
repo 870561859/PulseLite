@@ -1,90 +1,21 @@
-package main
+package gpu
 
 import (
 	"context"
+	_ "embed"
 	"fmt"
 	"runtime"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
-
-	"golang.org/x/sys/windows"
 )
-
-var (
-	createFactory = windows.NewLazySystemDLL("dxgi.dll").NewProc("CreateDXGIFactory1")
-	createDevice  = windows.NewLazySystemDLL("d3d11.dll").NewProc("D3D11CreateDevice")
-	compileShader = windows.NewLazySystemDLL("d3dcompiler_47.dll").NewProc("D3DCompile")
-)
-
-// COM interface pointers own one reference. Vtable indices follow dxgi.h
-// and d3d11.h, including the inherited IUnknown methods.
-type com struct{ vtbl *[128]uintptr }
-
-//go:uintptrescapes
-func (obj *com) invoke(index int, args ...uintptr) uintptr {
-	p := obj.vtbl
-	r, _, _ := syscall.SyscallN(p[index], append([]uintptr{uintptr(unsafe.Pointer(obj))}, args...)...)
-	return r
-}
-func (obj *com) release() {
-	if obj != nil {
-		obj.invoke(2)
-	}
-}
-func failed(hr uintptr) bool { return int32(hr) < 0 }
-
-type adapter struct {
-	name, id string
-	ptr      *com
-	vram     uint64
-}
-
-func adapters() []adapter {
-	if createFactory.Find() != nil {
-		return nil
-	}
-	iid := windows.GUID{Data1: 0x770aae78, Data2: 0xf26f, Data3: 0x4dba, Data4: [8]byte{0xa8, 0x29, 0x25, 0x3c, 0x83, 0xd1, 0xb3, 0x87}}
-	var factory *com
-	hr, _, _ := createFactory.Call(uintptr(unsafe.Pointer(&iid)), uintptr(unsafe.Pointer(&factory)))
-	if failed(hr) {
-		return nil
-	}
-	defer factory.release()
-	var list []adapter
-	for i := uintptr(0); ; i++ {
-		var a *com
-		if failed(factory.invoke(12, i, uintptr(unsafe.Pointer(&a)))) {
-			break
-		}
-		var d struct {
-			name                             [128]uint16
-			vendor, device, subsys, revision uint32
-			video, system, shared            uint64
-			low, high, flags                 uint32
-		}
-		if failed(a.invoke(10, uintptr(unsafe.Pointer(&d)))) || softwareAdapter(windows.UTF16ToString(d.name[:]), d.vendor, d.device, d.flags) {
-			a.release()
-			continue
-		}
-		list = append(list, adapter{windows.UTF16ToString(d.name[:]), fmt.Sprintf("0x%08x_0x%08x", d.high, d.low), a, d.video})
-	}
-	return list
-}
 
 // Each lane performs dependent floating point operations and stores
 // a result in a device buffer so the driver cannot elide the workload.
-const shader = `
-RWBuffer<float4> result : register(u0);
-[numthreads(64, 1, 1)]
-void main(uint3 id : SV_DispatchThreadID) {
- float4 x = frac((float)id.x * float4(0.1341, 0.2743, 0.4191, 0.7113));
- [unroll] for(int i=0; i<96; ++i) {
-   x = frac(x.yzwx * x.wxyz + x * 1.13579 + 0.127);
- }
- result[id.x] = x;
-}
-`
+
+//go:embed load.hlsl
+var shader string
 
 func compile() (*com, error) {
 	if compileShader.Find() != nil {
@@ -104,7 +35,7 @@ func compile() (*com, error) {
 	return blob, nil
 }
 
-func (a adapter) stress(ctx context.Context, s *session, duty int) error {
+func (a Adapter) Stress(ctx context.Context, duty int, completed *atomic.Uint64) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	if a.ptr == nil || createDevice.Find() != nil {
@@ -194,7 +125,7 @@ func (a adapter) stress(ctx context.Context, s *session, duty int) error {
 			}
 			time.Sleep(500 * time.Microsecond)
 		}
-		s.dispatch.Add(uint64(j.count))
+		completed.Add(uint64(j.count))
 		busy := time.Since(start) / time.Duration(slots)
 		if busy < 4*time.Millisecond {
 			batch = min(j.count*2, 256)
@@ -207,4 +138,16 @@ func (a adapter) stress(ctx context.Context, s *session, duty int) error {
 		}
 	}
 	return nil
+}
+
+func rest(ctx context.Context, d time.Duration) {
+	if d <= 0 {
+		return
+	}
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+	case <-timer.C:
+	}
 }

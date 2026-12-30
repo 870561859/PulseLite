@@ -1,6 +1,4 @@
-//go:build ignore
-
-// Run with go run icon.go to generate the Windows icon.
+// Command icon generates the ICO source from the PulseLite logo.
 package main
 
 import (
@@ -54,7 +52,7 @@ func main() {
 		binary.Write(&h, binary.LittleEndian, []uint32{uint32(len(p)), uint32(6 + len(sizes)*16 + data.Len())})
 		data.Write(p)
 	}
-	if err := os.WriteFile("pulse.ico", append(h.Bytes(), data.Bytes()...), 0644); err != nil {
+	if err := os.WriteFile("assets/pulse.ico", append(h.Bytes(), data.Bytes()...), 0644); err != nil {
 		panic(err)
 	}
 }

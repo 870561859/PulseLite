@@ -1,4 +1,5 @@
-package main
+// Package gpu enumerates hardware adapters and drives Direct3D 11 compute workloads.
+package gpu
 
 import "strings"
 

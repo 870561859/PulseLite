@@ -1,4 +1,4 @@
-package main
+package stress
 
 import (
 	"context"
@@ -8,6 +8,9 @@ import (
 	"os"
 	"os/exec"
 	"time"
+
+	"pulselite/internal/hardware"
+	"pulselite/internal/settings"
 )
 
 const childFlag = "--pulse-load"
@@ -16,17 +19,18 @@ type workerRequest struct {
 	Task   string
 	Amount int
 }
+
 type progress struct {
 	Touched, Written, Verified, Checked uint64
 	Bound, Working                      int32
 	Failure                             string
 }
 
-func workerMode() bool { return len(os.Args) == 2 && os.Args[1] == childFlag }
+func WorkerMode() bool { return len(os.Args) == 2 && os.Args[1] == childFlag }
 
 // The same EXE runs one workload per process. Configuration is sent
 // through inherited pipes. Closing the controller also closes stdin.
-func workerMain() int {
+func WorkerMain() int {
 	var request workerRequest
 	if err := json.NewDecoder(os.Stdin).Decode(&request); err != nil {
 		return 2
@@ -39,12 +43,12 @@ func workerMain() int {
 		if request.Amount < 10 || request.Amount > 100 {
 			return 2
 		}
-		groups := cpuGroups()
+		groups := hardware.Groups()
 		c := config{workers: cpuWorkers(groups), fill: fillers(groups)}
 		threads = len(c.workers)
 		job = c.localCPU
 	case "RAM":
-		if request.Amount < 64 || request.Amount > maxMiB || request.Amount%64 != 0 {
+		if request.Amount < 64 || request.Amount > settings.MaxMiB || request.Amount%64 != 0 {
 			return 2
 		}
 		job = ramTest
@@ -67,7 +71,11 @@ func workerMain() int {
 			}
 		case <-tick.C:
 		}
-		p := progress{Touched: s.touched.Load(), Written: s.written.Load(), Verified: s.verified.Load(), Checked: s.checked.Load(), Bound: s.pinned.Load(), Working: s.workingThreads(), Failure: failure}
+		p := progress{
+			Touched: s.touched.Load(), Written: s.written.Load(),
+			Verified: s.verified.Load(), Checked: s.checked.Load(),
+			Bound: s.pinned.Load(), Working: s.workingThreads(), Failure: failure,
+		}
 		if out.Encode(p) != nil || failure != "" {
 			return 1
 		}
@@ -75,7 +83,7 @@ func workerMain() int {
 }
 
 func processJob(task string) workload {
-	return func(ctx context.Context, s *session, amount int) error {
+	return func(ctx context.Context, s *Session, amount int) error {
 		path, err := os.Executable()
 		if err != nil {
 			return err
